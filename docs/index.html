@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuotaNova — 让多账号额度，一眼入神</title>
+<meta name="description" content="QuotaNova 是 DeepSeek Harness 的多账号额度可视化与优先调度插件：输入框胶囊一眼看清当前用的账号和剩余积分，星图面板一键切换优先调用的账号。">
+<style>
+  :root {
+    --bg: #060913; --bg2: #0a0f1f; --panel: #0e1428; --line: rgba(140,160,255,.18);
+    --text: #e8ecf8; --muted: #8c96b8;
+    --violet: #7c5cff; --cyan: #6ee7ff; --teal: #2ee6c2; --amber: #ffc857;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  code, .mono { font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace; }
+
+  /* ── background nebula ── */
+  .sky { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+  .sky i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .5; }
+  .sky .a { width: 640px; height: 640px; left: -160px; top: -220px; background: #4b2ed6; opacity: .45; animation: drift 26s ease-in-out infinite alternate; }
+  .sky .b { width: 560px; height: 560px; right: -140px; top: -120px; background: #0e7c86; opacity: .38; animation: drift 32s ease-in-out infinite alternate-reverse; }
+  .sky .c { width: 700px; height: 700px; left: 50%; bottom: -420px; transform: translateX(-50%); background: #5b21b6; opacity: .3; animation: drift 38s ease-in-out infinite alternate; }
+  @keyframes drift { to { transform: translate(60px, 40px) scale(1.08); } }
+  .stars { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .55;
+    background-image: radial-gradient(1px 1px at 12% 18%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 78% 12%, #bde 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 42% 8%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 88% 46%, #cde 50%, transparent 51%),
+      radial-gradient(1px 1px at 6% 64%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 64% 72%, #fff 50%, transparent 51%),
+      radial-gradient(1px 1px at 30% 88%, #bde 50%, transparent 51%), radial-gradient(1px 1px at 92% 90%, #fff 50%, transparent 51%);
+    background-size: 640px 640px; animation: twinkle 7s ease-in-out infinite alternate; }
+  @keyframes twinkle { from { opacity: .35; } to { opacity: .7; } }
+  @media (prefers-reduced-motion: reduce) { .sky i, .stars, .orb, .ring, .shoot { animation: none !important; } }
+
+  main { position: relative; z-index: 2; }
+
+  /* ── nav ── */
+  nav { max-width: 1180px; margin: 0 auto; padding: 22px 28px; display: flex; align-items: center; gap: 26px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: .02em; }
+  .logo .mark { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 32%, #d6cfff, #7c5cff 55%, #3b1fbf);
+    box-shadow: 0 0 18px rgba(124,92,255,.8), inset -4px -4px 8px rgba(0,0,0,.35); position: relative; }
+  .logo .mark::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid rgba(110,231,255,.7);
+    border-left-color: transparent; border-bottom-color: transparent; transform: rotate(-30deg); }
+  .logo b { background: linear-gradient(90deg, #6ee7ff, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  nav .links { margin-left: auto; display: flex; gap: 24px; font-size: 14px; color: var(--muted); }
+  nav .links a:hover { color: #fff; }
+  .gh-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
+    border: 1px solid rgba(167,139,250,.5); background: rgba(124,92,255,.14); color: #e8ecff; transition: all .2s; }
+  .gh-btn:hover { background: rgba(124,92,255,.28); border-color: #a78bfa; transform: translateY(-1px); box-shadow: 0 8px 28px rgba(124,92,255,.35); }
+
+  /* ── hero ── */
+  .hero { max-width: 1180px; margin: 0 auto; padding: 56px 28px 40px; display: grid; grid-template-columns: 1.02fr .98fr; gap: 48px; align-items: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: #b9c2e6; padding: 6px 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(14,20,40,.7); margin-bottom: 22px; }
+  .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px var(--teal); }
+  h1 { font-size: 62px; line-height: 1.06; letter-spacing: -.03em; font-weight: 850; }
+  h1 .grad { background: linear-gradient(92deg, #6ee7ff 0%, #8b9cff 42%, #c084fc 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h1 .sub { display: block; font-size: 34px; margin-top: 10px; font-weight: 700; color: #c9d2f2; letter-spacing: -.01em; }
+  .lead { margin-top: 22px; font-size: 16.5px; line-height: 1.8; color: #aab4d6; max-width: 520px; }
+  .lead b { color: #e8ecf8; font-weight: 650; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 24px; border-radius: 12px; font-size: 14.5px; font-weight: 700; transition: all .2s; }
+  .btn.primary { background: linear-gradient(92deg, #6ee7ff, #7c5cff); color: #0a0f1f; box-shadow: 0 10px 34px rgba(103,232,249,.32); }
+  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 16px 44px rgba(124,92,255,.45); }
+  .btn.ghost { border: 1px solid var(--line); color: #dbe2fb; background: rgba(14,20,40,.6); }
+  .btn.ghost:hover { border-color: #a78bfa; }
+  .btn.star { border: 1px solid rgba(255,200,87,.45); color: #ffd98a; background: rgba(255,200,87,.08); }
+  .btn.star:hover { background: rgba(255,200,87,.16); transform: translateY(-2px); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+  .chips span { font-size: 12px; padding: 5px 11px; border-radius: 8px; border: 1px solid var(--line); color: #aab4d6; background: rgba(14,20,40,.55); }
+  .chips span b { color: #8be9ff; font-weight: 650; }
+
+  /* ── hero visual: orbit + composer ── */
+  .stage { position: relative; min-height: 430px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 18px; }
+  .orb { position: absolute; width: 360px; height: 360px; border-radius: 50%; top: 50%; left: 50%; transform: translate(-50%, -55%);
+    background: radial-gradient(circle at 34% 30%, #e6dcff 0%, #9d7bff 22%, #5b3ce0 52%, #1a0f4d 78%, #070a18 100%);
+    box-shadow: 0 0 90px rgba(124,92,255,.55), 0 0 200px rgba(46,230,194,.18), inset -30px -30px 70px rgba(0,0,0,.5); animation: floaty 9s ease-in-out infinite alternate; }
+  .orb::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 70% 78%, rgba(110,231,255,.18), transparent 60%); }
+  .ring { position: absolute; border-radius: 50%; border: 1.5px solid transparent; pointer-events: none; }
+  .ring.r1 { width: 470px; height: 470px; top: 50%; left: 50%; margin: -255px 0 0 -235px; border-top-color: rgba(110,231,255,.75); border-right-color: rgba(110,231,255,.18); animation: spin 16s linear infinite; }
+  .ring.r2 { width: 560px; height: 560px; top: 50%; left: 50%; margin: -300px 0 0 -280px; border-bottom-color: rgba(192,132,252,.6); border-left-color: rgba(192,132,252,.12); animation: spin 26s linear infinite reverse; }
+  .ring.r3 { width: 660px; height: 660px; top: 50%; left: 50%; margin: -350px 0 0 -330px; border-top-color: rgba(255,200,87,.35); animation: spin 40s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes floaty { from { transform: translateY(-8px); } to { transform: translateY(10px); } }
+  .shoot { position: absolute; width: 120px; height: 2px; background: linear-gradient(90deg, transparent, #cfe9ff); border-radius: 2px; opacity: 0; animation: shoot 6s linear infinite; }
+  .shoot.s1 { top: 8%; left: 4%; animation-delay: 1.2s; }
+  .shoot.s2 { top: 30%; right: 2%; animation-delay: 3.6s; }
+  @keyframes shoot { 0% { transform: translate(0,0) rotate(24deg); opacity: 0; } 8% { opacity: .9; } 22% { transform: translate(180px, 80px) rotate(24deg); opacity: 0; } 100% { opacity: 0; } }
+
+  .composer { position: relative; z-index: 3; width: 100%; max-width: 560px; margin: 0 auto; border-radius: 18px; border: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(20,27,50,.94), rgba(12,17,34,.94)); backdrop-filter: blur(10px);
+    box-shadow: 0 40px 100px rgba(0,0,0,.6), 0 0 0 1px rgba(124,92,255,.1); overflow: visible; }
+  .composer .top { padding: 18px 20px 2px; font-size: 13.5px; color: #7f8ab0; }
+  .composer .row { display: flex; align-items: center; gap: 8px; padding: 14px 16px 14px 18px; flex-wrap: wrap; }
+  .tchip { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 9px; font-size: 12.5px;
+    background: rgba(30,38,66,.85); border: 1px solid rgba(140,160,255,.16); color: #c3ccec; white-space: nowrap; }
+  .tchip.gold { color: var(--amber); }
+  .spacer { flex: 1 1 auto; }
+
+  /* the QuotaNova pill — real component look */
+  .qn-pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border-radius: 999px;
+    border: 1px solid rgba(140,160,255,.5); background: linear-gradient(135deg, rgba(124,92,255,.22), rgba(46,230,194,.14));
+    color: #eef1fb; font-size: 13px; white-space: nowrap; box-shadow: 0 0 0 4px rgba(124,92,255,.14), 0 0 34px rgba(46,230,194,.25); }
+  .qn-orbit { position: relative; width: 12px; height: 12px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 35% 35%, #e6dcff, #7c5cff 60%, #4f46e5); box-shadow: 0 0 10px rgba(124,92,255,.9); }
+  .qn-orbit::after { content: ''; position: absolute; inset: -3.5px; border-radius: 50%; border: 1.3px solid rgba(110,231,255,.65);
+    clip-path: polygon(0 0, 100% 0, 100% 55%, 0 55%); animation: spin 3.2s linear infinite; }
+  .qn-pill .name { font-weight: 700; }
+  .qn-pill .sep { color: #8c96b8; }
+  .qn-pill .muted { color: #8c96b8; font-size: 12px; }
+  .qn-pill .num { font-weight: 800; background: linear-gradient(90deg, #6ee7ff, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .qn-pill .tag { font-size: 10.5px; line-height: 17px; padding: 0 7px; border-radius: 6px; font-weight: 700;
+    background: linear-gradient(90deg, rgba(110,231,255,.22), rgba(167,139,250,.24)); color: #8be9ff; }
+
+  /* starfield panel */
+  .panel { position: relative; z-index: 5; align-self: flex-end; margin-right: -8px; width: 322px; padding: 15px 15px 12px; border-radius: 15px;
+    border: 1px solid rgba(140,160,255,.42); background: linear-gradient(180deg, #131a30, #0b1022);
+    box-shadow: 0 28px 70px rgba(0,0,0,.65), 0 0 0 1px rgba(124,92,255,.14), 0 0 56px rgba(46,230,194,.14); font-size: 12.5px; }
+  .panel .head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .panel .brand { font-weight: 800; background: linear-gradient(90deg, #6ee7ff, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: .02em; }
+  .panel .sub { font-size: 11px; color: #8c96b8; }
+  .panel .refresh { margin-left: auto; font-size: 11px; color: #8c96b8; border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; }
+  .panel .total { display: flex; align-items: baseline; justify-content: space-between; padding: 9px 0 11px; border-bottom: 1px solid rgba(140,160,255,.14); }
+  .panel .total span:first-child { font-size: 11px; color: #8c96b8; }
+  .panel .total span:last-child { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;
+    background: linear-gradient(90deg, #6ee7ff, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .prow { padding: 9px 0; display: flex; flex-direction: column; gap: 6px; }
+  .prow + .prow { border-top: 1px solid rgba(140,160,255,.1); }
+  .prow .main { display: flex; align-items: center; gap: 8px; }
+  .prow .who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #d6cfff, #7c5cff); box-shadow: 0 0 8px rgba(124,92,255,.8); }
+  .prow .val { font-weight: 800; font-variant-numeric: tabular-nums; background: linear-gradient(90deg, #6ee7ff, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .prow .act { font-size: 11px; padding: 3px 9px; border-radius: 7px; border: 1px solid var(--line); color: #c9d2f2; white-space: nowrap; }
+  .prow .act.on { border-color: transparent; background: linear-gradient(90deg, rgba(110,231,255,.2), rgba(167,139,250,.22)); color: #8be9ff; font-weight: 700; }
+  .bar { height: 4px; border-radius: 999px; background: rgba(140,160,255,.14); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #6ee7ff, #a78bfa); }
+  .panel .note { margin-top: 7px; padding-top: 9px; border-top: 1px solid rgba(140,160,255,.12); font-size: 11px; color: #8c96b8; line-height: 1.6; }
+  .panel .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 9px; font-size: 11px; }
+  .panel .foot a { color: #ffd98a; }
+
+  /* ── marquee ── */
+  .band { border-top: 1px solid rgba(140,160,255,.12); border-bottom: 1px solid rgba(140,160,255,.12); padding: 16px 0; margin: 110px 0 0;
+    background: rgba(8,12,26,.6); overflow: hidden; white-space: nowrap; }
+  .band .track { display: inline-block; animation: marquee 28s linear infinite; }
+  .band span { display: inline-flex; align-items: center; gap: 10px; margin: 0 26px; font-size: 14px; color: #aab4d6; }
+  .band b { color: #e8ecf8; }
+  .band em { font-style: normal; color: var(--cyan); }
+  @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .band .track { animation: none; } }
+
+  /* ── sections ── */
+  section { max-width: 1180px; margin: 0 auto; padding: 96px 28px 0; }
+  .sec-eyebrow { text-align: center; font-size: 12.5px; letter-spacing: .22em; color: #8b9cff; text-transform: uppercase; margin-bottom: 12px; }
+  h2 { text-align: center; font-size: 40px; letter-spacing: -.02em; font-weight: 820; line-height: 1.18; }
+  h2 .grad { background: linear-gradient(92deg, #6ee7ff, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sec-lead { text-align: center; color: #9aa5c8; font-size: 16px; line-height: 1.75; max-width: 640px; margin: 14px auto 0; }
+
+  .feat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 52px; }
+  .feat { position: relative; padding: 26px 24px 24px; border-radius: 18px; border: 1px solid rgba(140,160,255,.14);
+    background: linear-gradient(180deg, rgba(18,25,48,.75), rgba(10,15,32,.75)); transition: transform .25s, border-color .25s, box-shadow .25s; overflow: hidden; }
+  .feat::before { content: ''; position: absolute; inset: 0; border-radius: 18px; padding: 1px; opacity: 0; transition: opacity .25s;
+    background: linear-gradient(135deg, rgba(110,231,255,.6), rgba(167,139,250,.6)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .feat:hover { transform: translateY(-4px); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  .feat:hover::before { opacity: 1; }
+  .feat .ico { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; margin-bottom: 16px;
+    background: linear-gradient(135deg, rgba(124,92,255,.22), rgba(46,230,194,.14)); border: 1px solid rgba(140,160,255,.25); }
+  .feat h3 { font-size: 17.5px; font-weight: 750; margin-bottom: 8px; }
+  .feat p { font-size: 13.8px; line-height: 1.75; color: #9aa5c8; }
+  .feat p b { color: #e8ecf8; }
+  .feat .k { margin-top: 14px; font-size: 12px; color: #8be9ff; font-family: ui-monospace, Consolas, monospace; }
+
+  /* safety table */
+  .safe-wrap { margin-top: 48px; border-radius: 20px; border: 1px solid rgba(140,160,255,.16); overflow: hidden;
+    background: linear-gradient(180deg, rgba(16,23,45,.8), rgba(9,13,28,.8)); }
+  .safe-row { display: grid; grid-template-columns: 220px 1fr 1fr; gap: 18px; padding: 18px 26px; align-items: center; }
+  .safe-row + .safe-row { border-top: 1px solid rgba(140,160,255,.1); }
+  .safe-row.head { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #8b9cff; padding: 14px 26px; background: rgba(124,92,255,.06); }
+  .safe-row .x { color: #ff8b9a; font-size: 13.5px; display: flex; gap: 8px; align-items: flex-start; line-height: 1.55; }
+  .safe-row .v { color: #9ff5d8; font-size: 13.5px; display: flex; gap: 8px; align-items: flex-start; line-height: 1.55; }
+  .safe-row .v b, .safe-row .x b { color: #e8ecf8; }
+  .safe-row .mark { flex: none; font-weight: 800; }
+
+  /* install */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 48px; }
+  .step { padding: 24px; border-radius: 18px; border: 1px solid rgba(140,160,255,.14); background: rgba(12,18,38,.72); }
+  .step .n { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; margin-bottom: 14px;
+    background: linear-gradient(135deg, #6ee7ff, #7c5cff); color: #0a0f1f; }
+  .step h3 { font-size: 16px; margin-bottom: 10px; font-weight: 750; }
+  .step p { font-size: 13.5px; color: #9aa5c8; line-height: 1.7; }
+  pre.code { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: #070b18; border: 1px solid rgba(140,160,255,.16);
+    font-size: 12.5px; line-height: 1.7; color: #cfd8f8; overflow-x: auto; }
+  pre.code .c { color: #5d6a92; } pre.code .g { color: #8be9ff; } pre.code .p { color: #c4b5fd; }
+  .install-extra { margin-top: 22px; padding: 18px 22px; border-radius: 14px; border: 1px dashed rgba(140,160,255,.25); font-size: 13.5px; color: #9aa5c8; line-height: 1.8; }
+  .install-extra b { color: #e8ecf8; }
+
+  /* flow */
+  .flow { margin-top: 48px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .flow .f { padding: 20px; border-radius: 16px; border: 1px solid rgba(140,160,255,.14); background: rgba(12,18,38,.7); }
+  .flow .f .t { font-size: 12px; color: #8be9ff; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 8px; font-family: ui-monospace, Consolas, monospace; }
+  .flow .f p { font-size: 13.2px; line-height: 1.7; color: #9aa5c8; }
+  .flow .f p b { color: #e8ecf8; }
+
+  /* star CTA */
+  .starCTA { margin-top: 96px; position: relative; padding: 54px 30px; border-radius: 26px; text-align: center; overflow: hidden;
+    border: 1px solid rgba(255,200,87,.28); background: radial-gradient(700px 260px at 50% 0%, rgba(255,200,87,.14), transparent 70%), linear-gradient(180deg, rgba(20,20,36,.9), rgba(9,13,28,.9)); }
+  .starCTA h2 { font-size: 36px; }
+  .starCTA p { color: #b7c0dd; margin-top: 14px; font-size: 15.5px; line-height: 1.8; }
+  .starCTA .cta { justify-content: center; }
+  .starCTA .stars-row { display: flex; justify-content: center; gap: 10px; font-size: 26px; margin-bottom: 6px; letter-spacing: 4px; filter: drop-shadow(0 0 12px rgba(255,200,87,.6)); }
+
+  footer { margin-top: 96px; border-top: 1px solid rgba(140,160,255,.12); padding: 34px 28px 46px; text-align: center; color: #6f7aa3; font-size: 13px; line-height: 1.9; }
+  footer a { color: #a5b0d6; border-bottom: 1px dashed rgba(140,160,255,.35); }
+  footer .credits { margin-top: 8px; }
+
+  @media (max-width: 980px) {
+    .hero { grid-template-columns: 1fr; padding-top: 30px; }
+    h1 { font-size: 46px; } h1 .sub { font-size: 26px; }
+    .stage { min-height: 300px; }
+    .orb { width: 260px; height: 260px; } .ring.r1 { width: 340px; height: 340px; } .ring.r2 { width: 410px; height: 410px; } .ring.r3 { width: 480px; height: 480px; }
+    .panel { align-self: center; margin-right: 0; }
+    .feat-grid, .steps { grid-template-columns: 1fr; } .flow { grid-template-columns: 1fr 1fr; }
+    .safe-row { grid-template-columns: 1fr; gap: 8px; } .safe-row.head { display: none; }
+    nav .links { display: none; } h2 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="sky"><i class="a"></i><i class="b"></i><i class="c"></i></div>
+<div class="stars"></div>
+
+<main>
+  <nav>
+    <a class="logo" href="#top"><span class="mark"></span>Quota<b>Nova</b></a>
+    <div class="links">
+      <a href="#features">特性</a>
+      <a href="#safety">凭证安全</a>
+      <a href="#install">安装</a>
+      <a href="#how">原理</a>
+    </div>
+    <a class="gh-btn" href="https://github.com/hqswyyds886/quota-nova" target="_blank" rel="noreferrer">★ Star on GitHub</a>
+  </nav>
+
+  <!-- HERO -->
+  <header class="hero" id="top">
+    <div>
+      <div class="eyebrow"><i></i>DeepSeek Harness 插件 · 多账号额度大脑</div>
+      <h1>多账号额度，<br><span class="grad">一眼入神。</span>
+        <span class="sub">这，就是 QuotaNova。</span>
+      </h1>
+      <p class="lead">WorkBuddy 多账号在手，却总不确定<b>这一条请求走的是哪个号、还剩多少额度</b>？<br>
+        QuotaNova 在输入框旁点亮一枚<b>星环胶囊</b>——当前账号、实时余额一目了然；点开星图面板，<b>一键把任意账号设为优先调用</b>。它不碰你的凭据、不额外刷新令牌，只在运行时安静接管调度顺序。</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">⚡ 立即安装</a>
+        <a class="btn star" href="https://github.com/hqswyyds886/quota-nova" target="_blank" rel="noreferrer">★★★ 去 GitHub 点个 Star</a>
+        <a class="btn ghost" href="https://github.com/hqswyyds886/quota-nova/releases" target="_blank" rel="noreferrer">下载 Release</a>
+      </div>
+      <div class="chips">
+        <span><b>0</b> 凭据接触</span>
+        <span><b>0</b> 额外刷新</span>
+        <span>不改 <b>node_modules</b></span>
+        <span>DSH <b>0.3+</b></span>
+        <span><b>MIT</b> 开源</span>
+      </div>
+    </div>
+
+    <div class="stage" aria-label="QuotaNova 界面示意">
+      <div class="orb"></div>
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
+      <div class="shoot s1"></div>
+      <div class="shoot s2"></div>
+
+      <div class="composer">
+        <div class="top">发消息或创建任务，/ 调用指令，@ 文件或对话</div>
+        <div class="row">
+          <span class="tchip">＋</span>
+          <span class="tchip gold">✦ Prompt</span>
+          <span class="tchip">◉ 会话</span>
+          <span class="spacer"></span>
+          <span class="qn-pill">
+            <span class="qn-orbit"></span>
+            <span class="name">示例账号</span>
+            <span class="sep">·</span>
+            <span class="muted">剩余</span>
+            <span class="num">1280.5</span>
+            <span class="tag">优先中</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="panel" aria-label="账号星图面板示意">
+        <div class="head">
+          <span class="brand">QuotaNova</span>
+          <span class="sub">WorkBuddy 账号 · 示例</span>
+          <span class="refresh">⟳ 刷新</span>
+        </div>
+        <div class="total"><span>合计剩余 · 3 个账号</span><span>5248.70</span></div>
+        <div class="prow">
+          <div class="main"><span class="who"><span class="dot"></span>示例账号 A</span><span class="val">1280.50</span><span class="act on">★ 优先中</span></div>
+          <div class="bar"><i style="width:54%"></i></div>
+        </div>
+        <div class="prow">
+          <div class="main"><span class="who"><span class="dot"></span>示例账号 B</span><span class="val">2360.00</span><span class="act">优先调用</span></div>
+          <div class="bar"><i style="width:100%"></i></div>
+        </div>
+        <div class="prow">
+          <div class="main"><span class="who"><span class="dot"></span>示例账号 C</span><span class="val">1608.20</span><span class="act">优先调用</span></div>
+          <div class="bar"><i style="width:68%"></i></div>
+        </div>
+        <div class="note">优先账号先接单；额度耗尽 / 限流 / 凭据失效时，其余账号自动接力。</div>
+        <div class="foot"><span style="color:#8c96b8">⟳ 自动调度中</span><a href="https://github.com/hqswyyds886/quota-nova" target="_blank" rel="noreferrer">⭐ Star on GitHub</a></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="band" aria-hidden="true">
+    <div class="track">
+      <span><em>◉</em> <b>星环胶囊</b> 贴在输入框旁</span><span><em>✦</em> <b>星图面板</b> 一键优先调用</span><span><em>⟳</em> <b>自动接力</b> 切号不翻车</span><span><em>🔒</em> <b>零凭据接触</b> 令牌不外流</span><span><em>🛰</em> <b>运行时调度</b> 不改 node_modules</span><span><em>★</em> 喜欢就 <b>Star</b> 一下</span>
+      <span><em>◉</em> <b>星环胶囊</b> 贴在输入框旁</span><span><em>✦</em> <b>星图面板</b> 一键优先调用</span><span><em>⟳</em> <b>自动接力</b> 切号不翻车</span><span><em>🔒</em> <b>零凭据接触</b> 令牌不外流</span><span><em>🛰</em> <b>运行时调度</b> 不改 node_modules</span><span><em>★</em> 喜欢就 <b>Star</b> 一下</span>
+    </div>
+  </div>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="sec-eyebrow">Features</div>
+    <h2>不是又一个面板，<span class="grad">是写进输入框的额度直觉</span></h2>
+    <p class="sec-lead">别人的面板要你主动打开；QuotaNova 常驻在你每一次对话的入口，把「现在用的是谁、还剩多少」变成余光一扫。</p>
+    <div class="feat-grid">
+      <div class="feat"><div class="ico">◉</div><h3>星环胶囊 · 实时账号与余额</h3>
+        <p>只展示<b>当前实际承担请求</b>的那个账号自己的余额，不混算、不缩水。发光的星环会随额度状态变色：健康、耗尽、未知一眼分辨。</p>
+        <div class="k">● 账号名 · 剩余 1280.50</div></div>
+      <div class="feat"><div class="ico">✦</div><h3>星图面板 · 一键优先调用</h3>
+        <p>点开胶囊，同部署下所有已登录账号的余额、占比条、当前状态全在眼前。<b>点「优先调用」</b>，该账号立刻排到请求第一位，偏好持久保存。</p>
+        <div class="k">合计剩余 · 每账号独立钱包</div></div>
+      <div class="feat"><div class="ico">⟳</div><h3>自动接力 · 永不空转</h3>
+        <p>优先账号先接单；一旦它<b>额度耗尽、被限流或凭据失效</b>，其余账号按原顺序自动接手，不用你盯着面板手动切号。一条请求都不白费。</p>
+        <div class="k">失败回退顺序 = 插件原顺序</div></div>
+      <div class="feat"><div class="ico">🔒</div><h3>零凭据接触 · 不额外刷新</h3>
+        <p><b>不读不写</b>上游的 <code>credentials.json</code> / <code>accounts-*.json</code>；余额查询复用当前 access token 只读调接口，仅在 401/403 时走上游自己的单飞续期一次。</p>
+        <div class="k">与上游共用同一个 refreshInFlight</div></div>
+      <div class="feat"><div class="ico">🛰</div><h3>运行时调度 · 不改 node_modules</h3>
+        <p>优先选号通过在内存里包装上游 adapter 的 <code>accountOrder()</code> 实现，<b>上游升级不会被覆盖</b>，插件卸载/缺失时自动退回原顺序，零副作用。</p>
+        <div class="k">升级无损 · 无需 patch</div></div>
+      <div class="feat"><div class="ico">🌏</div><h3>双部署隔离 · 各管各的号</h3>
+        <p>大陆版与海外版各自独立记录优先账号，互不串号；只写自己的 <code>config.json</code>（0600），内容只有选号偏好，没有任何令牌。</p>
+        <div class="k">cn / intl 独立 preferred</div></div>
+    </div>
+  </section>
+
+  <!-- SAFETY -->
+  <section id="safety">
+    <div class="sec-eyebrow">Credential Safety</div>
+    <h2>别人做额度插件拼功能，<span class="grad">QuotaNova 先立红线</span></h2>
+    <p class="sec-lead">多账号玩家最怕的不是没额度，而是凭据被反复吊销。QuotaNova 从设计上杜绝「两个客户端抢同一个 refresh token」这种互相顶号的悲剧。</p>
+    <div class="safe-wrap">
+      <div class="safe-row head"><span>风险点</span><span>❌ 常见做法</span><span>✅ QuotaNova</span></div>
+      <div class="safe-row"><span style="color:#e8ecf8;font-weight:650">凭据存取</span>
+        <span class="x"><span class="mark">✕</span><span>自建 vault，读写、覆盖插件的令牌文件</span></span>
+        <span class="v"><span class="mark">✓</span><span><b>全程不接触</b>，账号与令牌只经上游自己的模块读取</span></span></div>
+      <div class="safe-row"><span style="color:#e8ecf8;font-weight:650">令牌刷新</span>
+        <span class="x"><span class="mark">✕</span><span>插件和外部脚本各自刷新，refresh token 轮换后互相顶掉</span></span>
+        <span class="v"><span class="mark">✓</span><span>复用当前 access token，<b>不主动刷新</b>；401/403 时才请上游单飞续期</span></span></div>
+      <div class="safe-row"><span style="color:#e8ecf8;font-weight:650">并发竞态</span>
+        <span class="x"><span class="mark">✕</span><span>多发一次刷新请求，抢同一个 refresh token 写回文件</span></span>
+        <span class="v"><span class="mark">✓</span><span>与上游<b>同一模块实例</b>，天然共享同一个刷新单飞锁</span></span></div>
+      <div class="safe-row"><span style="color:#e8ecf8;font-weight:650">侵入程度</span>
+        <span class="x"><span class="mark">✕</span><span>直接改写 node_modules 里的插件代码，一升级就炸</span></span>
+        <span class="v"><span class="mark">✓</span><span>运行时包装 <b>accountOrder()</b>，纯内存、可回退、零文件改动</span></span></div>
+      <div class="safe-row"><span style="color:#e8ecf8;font-weight:650">数据文件</span>
+        <span class="x"><span class="mark">✕</span><span>到处落盘缓存、日志，夹带敏感字段</span></span>
+        <span class="v"><span class="mark">✓</span><span>只写 <b>$DSH_HOME/quota-nova/config.json</b>（0600），只存选号偏好</span></span></div>
+      <div class="safe-row"><span style="color:#e8ecf8;font-weight:650">上游缺失</span>
+        <span class="x"><span class="mark">✕</span><span>强依赖，直接拖垮其它插件加载</span></span>
+        <span class="v"><span class="mark">✓</span><span>安静降级隐藏，<b>不影响任何其它插件</b></span></span></div>
+    </div>
+  </section>
+
+  <!-- INSTALL -->
+  <section id="install">
+    <div class="sec-eyebrow">Install</div>
+    <h2>三步点亮你的输入框</h2>
+    <p class="sec-lead">需要的宿主：DeepSeek Harness <b>0.3.0-rc.5+</b>，以及一个已登录的 WorkBuddy provider（参考实现：<code>@huai_xin/dsh-workbuddy</code>）。</p>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>克隆到 profile 的 vendor</h3>
+        <p>把仓库放进 DSH profile 目录下的 <code>vendor/quota-nova</code>，并在 <code>node_modules</code> 建一个同名链接（Windows 用 junction）。</p>
+        <pre class="code"><span class="c"># 放到 vendor/</span>
+git clone https://github.com/hqswyyds886/quota-nova.git \
+  <span class="g">$PROFILE</span>/vendor/quota-nova
+
+<span class="c"># 建链接（Windows PowerShell）</span>
+New-Item -ItemType Junction `
+  -Path  <span class="g">$PROFILE</span>/node_modules/quota-nova `
+  -Target <span class="g">$PROFILE</span>/vendor/quota-nova</pre></div>
+      <div class="step"><div class="n">2</div><h3>登记到 profile</h3>
+        <p>编辑 profile 的 <code>package.json</code>：依赖里加一行，bundles 末尾加一项。保存即可，无需构建。</p>
+        <pre class="code"><span class="p">"dependencies"</span>: {
+  <span class="g">"quota-nova"</span>: <span class="p">"file:./vendor/quota-nova"</span>
+},
+<span class="p">"dsh"</span>: { <span class="p">"profile"</span>: { <span class="p">"bundles"</span>: [
+  <span class="c">/* …原有项… */</span>, <span class="g">"quota-nova"</span>
+] } }</pre></div>
+      <div class="step"><div class="n">3</div><h3>重启 / 等 HMR 重载</h3>
+        <p>DSH 会自动热重载。选一个 WorkBuddy 模型 → 输入框右侧出现星环胶囊。点它打开星图，点「优先调用」切换账号。</p>
+        <pre class="code"><span class="c"># 生效后你可以看到</span>
+● 示例账号 · 剩余 1280.5  [优先中]
+
+<span class="c"># 想换号？点胶囊 → 星图面板 → 优先调用</span></pre></div>
+    </div>
+  </section>
+
+  <!-- HOW -->
+  <section id="how">
+    <div class="sec-eyebrow">Under the Hood</div>
+    <h2>四层结构，<span class="grad">干净得没有多余依赖</span></h2>
+    <p class="sec-lead">浏览器半身只有一个 <code>client.js</code>（手写 ModuleLoader 包，除 shell 自带的 react / react-dom 外零依赖）；宿主半身只有一个 <code>index.js</code>。</p>
+    <div class="flow">
+      <div class="f"><div class="t">01 · 输入框右侧</div><p>注册 <b>conversation.input.right</b> 插槽，常驻星环胶囊。当前模型 provider 来自宿主投影，原生/替换型选择器都兼容。</p></div>
+      <div class="f"><div class="t">02 · 同源路由</div><p><b>/quota-nova/state · prefer · refresh</b>，由宿主 webServer 默认的会话认证保护；只读写自己的 <b>config.json</b>。</p></div>
+      <div class="f"><div class="t">03 · 只读余额</div><p>带当前 access token 调 <b>get-user-resource</b>，口径与上游一致：只算未过期积分包，<b>CycleCapacityRemain</b> 优先。</p></div>
+      <div class="f"><div class="t">04 · 运行时调度</div><p>包装上游 adapter 的 <b>accountOrder()</b>：优先账号提到第一位，其余保持原顺序回退，自动接力逻辑原样保留。</p></div>
+    </div>
+  </section>
+
+  <!-- STAR CTA -->
+  <section>
+    <div class="starCTA">
+      <div class="stars-row">★ ★ ★ ★ ★</div>
+      <h2>如果它帮到了你，<span style="color:#ffd98a">请给颗 Star</span></h2>
+      <p>QuotaNova 是一个用爱发电的开源小项目。<br>你的每一颗 Star，都是它继续点亮的燃料 ✦</p>
+      <div class="cta">
+        <a class="btn star" href="https://github.com/hqswyyds886/quota-nova" target="_blank" rel="noreferrer">★ Star on GitHub</a>
+        <a class="btn ghost" href="https://github.com/hqswyyds886/quota-nova/issues" target="_blank" rel="noreferrer">提 Issue / 建议</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div><b style="color:#c9d2f2">QuotaNova</b> · 多账号额度可视化与优先调度层 · MIT License</div>
+    <div class="credits">参考项目：<a href="https://www.npmjs.com/package/@huai_xin/dsh-workbuddy" target="_blank" rel="noreferrer">@huai_xin/dsh-workbuddy</a>（账号池模型与单飞续期）· 感谢开源社区的探索</div>
+    <div style="margin-top:6px">界面与数据均为演示用途 · 本页面即项目介绍页（GitHub Pages）</div>
+  </footer>
+</main>
+</body>
+</html>

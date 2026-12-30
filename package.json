@@ -1,0 +1,52 @@
+{
+  "name": "quota-nova",
+  "version": "1.0.0",
+  "description": "QuotaNova — WorkBuddy 多账号额度可视化与优先调度插件：输入框胶囊一眼看清当前账号与剩余积分，星图面板一键切换优先账号。",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "workbuddy",
+    "quota",
+    "credits",
+    "multi-account",
+    "llm-provider"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hqswyyds886/quota-nova.git"
+  },
+  "homepage": "https://github.com/hqswyyds886/quota-nova#readme",
+  "bugs": {
+    "url": "https://github.com/hqswyyds886/quota-nova/issues"
+  }
+}

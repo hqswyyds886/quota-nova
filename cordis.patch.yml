@@ -1,0 +1,6 @@
+# quota-nova bundle patch.
+# 只挂一个 Host 行；浏览器半身由 package.json 的 dsh.client 声明并绑定到裸包名这一行。
+- insert:
+    - id: quota-nova
+      name: 'quota-nova'
+      config: {}
